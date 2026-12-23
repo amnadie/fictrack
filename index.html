@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minhas Fics 📚</title>
+<style>
+  :root { --bg:#fdf6f9; --card:#fff; --txt:#3a2f3d; --main:#c25b8a; --soft:#f3dce7; color-scheme:light; }
+  body.dark { --bg:#1e1a22; --card:#2a242f; --txt:#eee6f0; --main:#e58ab5; --soft:#3b3142; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:20px; text-align:center; }
+  main { max-width:900px; margin:auto; padding:0 16px 40px; }
+  #login { text-align:center; padding:60px 16px; }
+  #app { display:none; }
+  button { border:none; border-radius:8px; padding:8px 12px; background:var(--soft); color:var(--txt); font:inherit; cursor:pointer; }
+  button.primary { background:var(--main); color:#fff; padding:10px 16px; border-radius:10px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tabs button { flex:1; padding:12px; border-radius:12px; }
+  .tabs button.active { background:var(--main); color:#fff; font-weight:bold; }
+  #form, .card { background:var(--card); border-radius:14px; padding:16px; box-shadow:0 2px 8px #0001; }
+  #form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-bottom:20px; }
+  .full { grid-column:1/-1; }
+  label { font-size:.85rem; display:flex; flex-direction:column; gap:4px; }
+  input, select, textarea { padding:8px; border:1px solid #8886; border-radius:8px; background:var(--bg); color:var(--txt); font:inherit; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .toolbar input[type=search] { flex:1; min-width:180px; }
+  .card { margin-bottom:12px; overflow-wrap:anywhere; }
+  .card h3 { margin:0 0 4px; }
+  .card a { color:var(--main); }
+  .badge { display:inline-block; padding:2px 9px; border-radius:20px; background:var(--soft); font-size:.78rem; margin:2px 3px 2px 0; }
+  .badge.ao3 { background:#d8ecff; color:#1b4a7a; }
+  .badge.kindle { background:#ffe7c2; color:#7a4a00; }
+  .actions { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
+  .stats { text-align:center; font-size:.9rem; margin-bottom:12px; opacity:.8; }
+  .empty { text-align:center; opacity:.6; padding:30px; }
+  dialog { border:none; border-radius:16px; padding:20px; width:min(360px,92vw); background:var(--card); color:var(--txt); }
+  dialog::backdrop { background:#0007; }
+  dialog form { display:grid; gap:12px; }
+  dialog h2 { margin:0; font-size:1.1rem; overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 Minhas Fics</h1>
+  <button id="darkBtn">🌙 Modo escuro</button>
+  <button id="logoutBtn" style="display:none">🚪 Sair</button>
+</header>
+
+<main>
+  <div id="login">
+    <p>Entre para ver suas fics em qualquer computador 💕</p>
+    <button class="primary" id="loginBtn">Entrar com Google</button>
+  </div>
+
+  <div id="app">
+    <div class="tabs">
+      <button id="tabLidas" class="active">✅ Já li</button>
+      <button id="tabTbr">💭 Ainda vou ler!!</button>
+    </div>
+
+    <form id="form">
+      <label class="full">Título *<input name="titulo" required></label>
+      <label>Autor(a)<input name="autor"></label>
+      <label>Link do AO3<input name="link" type="url" placeholder="https://archiveofourown.org/works/..."></label>
+      <label>Fandom<input name="fandom"></label>
+      <label>Ship<input name="ship"></label>
+      <label>Rating
+        <select name="rating">
+          <option value="">—</option><option>G</option><option>T</option><option>M</option><option>E</option><option>Not Rated</option>
+        </select>
+      </label>
+      <label>Palavras<input name="palavras" type="number" min="0"></label>
+      <label><span id="lblOnde">Onde li?</span>
+        <select name="onde">
+          <option value="AO3">🌐 Li direto no AO3</option>
+          <option value="Kindle">📱 Baixei pro Kindle</option>
+          <option value="Outro">Outro</option>
+        </select>
+      </label>
+      <label>Nota (0 a 5)<input name="nota" type="number" min="0" max="5" step="0.5"></label>
+      <label>Data que li<input name="data" type="date"></label>
+      <label class="full">Tags (separe por vírgula)<input name="tags" placeholder="slow burn, hurt/comfort"></label>
+      <label class="full">Comentário / anotações<textarea name="comentario" rows="2"></textarea></label>
+      <button class="primary full" id="submitBtn" type="submit">Adicionar às lidas</button>
+      <button class="full" id="cancelBtn" type="button" style="display:none">✖️ Cancelar edição</button>
+    </form>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="toolbar">
+      <input id="busca" type="search" placeholder="🔍 Buscar por título, autor, fandom, ship, tag...">
+      <select id="filtroOnde" aria-label="Filtrar por formato">
+        <option value="">Todos os formatos</option>
+        <option>AO3</option><option>Kindle</option><option>Outro</option>
+      </select>
+      <select id="ordem" aria-label="Ordenar">
+        <option value="data">Mais recentes</option>
+        <option value="nota">Maior nota</option>
+        <option value="palavras">Mais longas</option>
+      </select>
+      <button id="exportBtn">⬇️ Backup</button>
+      <button id="importBtn">⬆️ Importar</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+
+    <div id="lista"></div>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form id="dlgForm">
+    <h2 id="dlgTitulo"></h2>
+    <label>Nota<select name="nota"></select></label>
+    <label>Onde li?
+      <select name="onde">
+        <option value="AO3">🌐 AO3</option>
+        <option value="Kindle">📱 Kindle</option>
+        <option value="Outro">Outro</option>
+      </select>
+    </label>
+    <label>Data que li<input name="data" type="date"></label>
+    <button class="primary" type="submit">Marcar como lida</button>
+    <button type="button" id="dlgCancel">Cancelar</button>
+  </form>
+</dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+// Configuração do projeto amandiefics
+const firebaseConfig = {
+  apiKey: "AIzaSyDfLUCe6kkawWnVUCVaA6uuULWwY4COMp0",
+  authDomain: "amandiefics.firebaseapp.com",
+  projectId: "amandiefics",
+  storageBucket: "amandiefics.firebasestorage.app",
+  messagingSenderId: "201825510304",
+  appId: "1:201825510304:web:afe581e5a987cdee0cbac5",
+  measurementId: "G-BV1S0P14K7"
+};
+
+const app = initializeApp(firebaseConfig);
+// Carregado à parte: se um bloqueador de anúncios barrar o Analytics, o site continua funcionando
+import("https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js")
+  .then(({ getAnalytics }) => getAnalytics(app))
+  .catch(() => {});
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let fics = [];
+let aba = 'lida';
+let editandoId = null;
+let lendoId = null;
+let col = null;
+let unsub = null;
+
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const semAcento = t => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const hoje = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD no horário local
+const linkSeguro = l => /^https?:\/\//i.test(l);
+
+// Garante que dados antigos ou importados tenham o formato esperado
+function normalizar(f) {
+  const n = { ...f };
+  for (const c of ['titulo','autor','link','fandom','ship','rating','palavras','onde','nota','data','comentario']) {
+    n[c] = String(f[c] ?? '');
+  }
+  n.nota = n.nota.replace(',', '.');
+  if (n.onde) n.onde = ['AO3','Kindle'].find(o => o.toLowerCase() === n.onde.trim().toLowerCase()) || 'Outro';
+  n.status = f.status === 'tbr' ? 'tbr' : 'lida';
+  n.tags = Array.isArray(f.tags) ? f.tags.map(String) : [];
+  return n;
+}
+
+$('#dlgForm').elements.nota.innerHTML = '<option value="">Sem nota</option>' +
+  Array.from({ length: 11 }, (_, i) => 5 - i / 2)
+    .map(n => `<option value="${n}">⭐ ${n.toLocaleString('pt-BR')}</option>`).join('');
+
+$('#loginBtn').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => {
+  if (e.code !== 'auth/popup-closed-by-user') alert('Erro no login: ' + e.message);
+});
+$('#logoutBtn').onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+  if (unsub) { unsub(); unsub = null; }
+  $('#login').style.display = user ? 'none' : 'block';
+  $('#app').style.display = user ? 'block' : 'none';
+  $('#logoutBtn').style.display = user ? 'inline-block' : 'none';
+  if (!user) {
+    fics = []; col = null;
+    $('#lista').innerHTML = '';
+    $('#dlg').close();
+    return;
+  }
+  col = collection(db, 'users', user.uid, 'fics');
+  unsub = onSnapshot(col, snap => {
+    fics = snap.docs.map(d => normalizar({ ...d.data(), id: d.id }));
+    render();
+  }, err => alert('Erro ao carregar: ' + err.message));
+  trocarAba(aba);
+  try { await migrarLocal(); }
+  catch (err) { alert('Erro ao enviar as fics antigas: ' + err.message); }
+});
+
+async function migrarLocal() {
+  const antigas = JSON.parse(localStorage.getItem('fics') || '[]');
+  if (!antigas.length) return;
+  if (!confirm(`Encontrei ${antigas.length} fics salvas só neste navegador. Enviar para a nuvem?`)) return;
+  await enviarLote(antigas);
+  localStorage.setItem('fics_backup_local', JSON.stringify(antigas));
+  localStorage.removeItem('fics');
+}
+
+async function enviarLote(lista) {
+  for (let i = 0; i < lista.length; i += 400) {
+    const batch = writeBatch(db);
+    lista.slice(i, i + 400).forEach((f, k) => {
+      const id = /^[\w-]+$/.test(f.id) ? String(f.id) : crypto.randomUUID();
+      batch.set(doc(col, id), { ...normalizar(f), id, criadoEm: Number(f.criadoEm) || Date.now() - i - k });
+    });
+    await batch.commit();
+  }
+}
+
+function trocarAba(nova) {
+  aba = nova;
+  $('#tabLidas').classList.toggle('active', aba === 'lida');
+  $('#tabTbr').classList.toggle('active', aba === 'tbr');
+  $('#lblOnde').textContent = aba === 'lida' ? 'Onde li?' : 'Onde pretendo ler?';
+  sairEdicao();
+  render();
+}
+
+function render() {
+  const q = semAcento($('#busca').value.trim());
+  const filtro = $('#filtroOnde').value;
+  const ordem = $('#ordem').value;
+  const recente = (a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || 0) - (a.criadoEm || 0);
+  const lista = fics.filter(f =>
+    f.status === aba &&
+    (!filtro || f.onde === filtro) &&
+    semAcento([f.titulo, f.autor, f.fandom, f.ship, f.comentario, ...f.tags].join(' ')).includes(q)
+  ).sort((a, b) => (ordem === 'data' ? 0 : Number(b[ordem]) - Number(a[ordem])) || recente(a, b));
+
+  const lidas = fics.filter(f => f.status === 'lida');
+  const palavras = lidas.reduce((s, f) => s + (Number(f.palavras) || 0), 0);
+  $('#stats').textContent =
+    `${lidas.length} lidas • ${palavras.toLocaleString('pt-BR')} palavras • ${fics.length - lidas.length} na fila`;
+
+  if (!lista.length) {
+    const mensagem = q || filtro ? 'Nenhuma fic encontrada com essa busca.' : 'Nada por aqui ainda ✨';
+    $('#lista').innerHTML = `<div class="empty">${mensagem}</div>`;
+    return;
+  }
+
+  $('#lista').innerHTML = lista.map(f => `
+    <div class="card" data-id="${esc(f.id)}">
+      <h3>${linkSeguro(f.link) ? `<a href="${esc(f.link)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>` : esc(f.titulo)}</h3>
+      <div>${f.autor ? 'por ' + esc(f.autor) : ''}</div>
+      <div>
+        ${f.onde ? `<span class="badge ${esc(f.onde.toLowerCase())}">${f.onde === 'Kindle' ? '📱 Kindle' : f.onde === 'AO3' ? '🌐 AO3' : 'Outro'}</span>` : ''}
+        ${f.fandom ? `<span class="badge">${esc(f.fandom)}</span>` : ''}
+        ${f.ship ? `<span class="badge">💞 ${esc(f.ship)}</span>` : ''}
+        ${f.rating ? `<span class="badge">${esc(f.rating)}</span>` : ''}
+        ${f.palavras ? `<span class="badge">${Number(f.palavras).toLocaleString('pt-BR')} palavras</span>` : ''}
+        ${f.nota ? `<span class="badge">⭐ ${esc(f.nota.replace('.', ','))}</span>` : ''}
+        ${f.data ? `<span class="badge">📅 ${esc(f.data.split('-').reverse().join('/'))}</span>` : ''}
+      </div>
+      <div>${f.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join('')}</div>
+      ${f.comentario ? `<p>${esc(f.comentario)}</p>` : ''}
+      <div class="actions">
+        ${f.status === 'tbr'
+          ? '<button data-acao="ler">✅ Já li</button>'
+          : '<button data-acao="voltar">↩️ Voltar pra fila</button>'}
+        <button data-acao="editar">✏️ Editar</button>
+        <button data-acao="remover">🗑️ Excluir</button>
+      </div>
+    </div>`).join('');
+}
+
+const acoes = {
+  ler(f) {
+    lendoId = f.id;
+    const campos = $('#dlgForm').elements;
+    $('#dlgTitulo').textContent = f.titulo;
+    campos.nota.value = '';
+    campos.onde.value = f.onde || 'AO3';
+    campos.data.value = hoje();
+    $('#dlg').showModal();
+  },
+  async voltar(f) {
+    if (!confirm('Voltar pra fila? A nota e a data de leitura serão apagadas.')) return;
+    await setDoc(doc(col, f.id), { status: 'tbr', nota: '', data: '' }, { merge: true });
+  },
+  editar(f) {
+    editandoId = f.id;
+    const form = $('#form');
+    for (const campo of ['titulo','autor','link','fandom','ship','rating','palavras','onde','nota','data','comentario']) {
+      form.elements[campo].value = f[campo];
+    }
+    form.elements.tags.value = f.tags.join(', ');
+    $('#submitBtn').textContent = '💾 Salvar alterações';
+    $('#cancelBtn').style.display = 'block';
+    form.scrollIntoView({ behavior: 'smooth' });
+  },
+  async remover(f) {
+    if (!confirm(`Excluir "${f.titulo}"?`)) return;
+    if (editandoId === f.id) sairEdicao();
+    await deleteDoc(doc(col, f.id));
+  }
+};
+
+$('#lista').onclick = async e => {
+  const botao = e.target.closest('[data-acao]');
+  if (!botao) return;
+  const f = fics.find(x => x.id === botao.closest('.card').dataset.id);
+  if (!f) return;
+  try { await acoes[botao.dataset.acao](f); }
+  catch (err) { alert('Erro: ' + err.message); }
+};
+
+$('#dlgForm').onsubmit = async e => {
+  e.preventDefault();
+  const dados = Object.fromEntries(new FormData(e.target));
+  const id = lendoId;
+  $('#dlg').close();
+  try { await setDoc(doc(col, id), { ...dados, status: 'lida' }, { merge: true }); }
+  catch (err) { alert('Erro ao salvar: ' + err.message); }
+};
+$('#dlgCancel').onclick = () => $('#dlg').close();
+
+function sairEdicao() {
+  editandoId = null;
+  $('#form').reset();
+  $('#cancelBtn').style.display = 'none';
+  $('#submitBtn').textContent = aba === 'lida' ? 'Adicionar às lidas' : 'Adicionar em "Ainda vou ler"';
+}
+
+$('#form').onsubmit = async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  d.tags = d.tags.split(',').map(t => t.trim()).filter(Boolean);
+  try {
+    if (editandoId) {
+      await setDoc(doc(col, editandoId), d, { merge: true });
+    } else {
+      d.id = crypto.randomUUID();
+      d.status = aba;
+      d.criadoEm = Date.now();
+      if (aba === 'tbr') { d.nota = ''; d.data = ''; }
+      await setDoc(doc(col, d.id), d);
+    }
+    sairEdicao();
+  } catch (err) { alert('Erro ao salvar: ' + err.message); }
+};
+
+$('#cancelBtn').onclick = sairEdicao;
+$('#tabLidas').onclick = () => trocarAba('lida');
+$('#tabTbr').onclick = () => trocarAba('tbr');
+$('#busca').oninput = render;
+$('#filtroOnde').onchange = render;
+$('#ordem').onchange = render;
+$('#darkBtn').onclick = () => {
+  document.body.classList.toggle('dark');
+  localStorage.setItem('dark', document.body.classList.contains('dark'));
+};
+if (localStorage.getItem('dark') === 'true') document.body.classList.add('dark');
+
+$('#exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(fics, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'minhas-fics.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  const arquivo = e.target.files[0];
+  e.target.value = ''; // permite escolher o mesmo arquivo de novo
+  if (!arquivo) return;
+  try {
+    const lista = JSON.parse(await arquivo.text());
+    if (!Array.isArray(lista) || !lista.every(f => f && f.titulo)) throw new Error('não é um backup de fics');
+    await enviarLote(lista);
+    alert(`${lista.length} fics importadas ✨`);
+  } catch (err) { alert('Não consegui importar: ' + err.message); }
+};
+</script>
+</body>
+</html>
