@@ -38,11 +38,15 @@
   dialog::backdrop { background:#0007; }
   dialog form { display:grid; gap:12px; }
   dialog h2 { margin:0; font-size:1.1rem; overflow-wrap:anywhere; }
+  .visitante #form, .visitante .actions, .visitante #exportBtn, .visitante #importBtn, .visitante #perfilBar { display:none; }
+  #perfilBar { display:flex; gap:8px; justify-content:center; margin-bottom:14px; flex-wrap:wrap; }
+  details p, .card p { white-space:pre-line; }
+  summary { cursor:pointer; margin-top:6px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>📚 Minhas Fics</h1>
+  <h1 id="titulo">📚 Minhas Fics</h1>
   <button id="darkBtn">🌙 Modo escuro</button>
   <button id="logoutBtn" style="display:none">🚪 Sair</button>
 </header>
@@ -54,6 +58,10 @@
   </div>
 
   <div id="app">
+    <div id="perfilBar">
+      <button id="compartilharBtn">🔗 Compartilhar perfil</button>
+      <button id="privarBtn" style="display:none">🔒 Tornar privado</button>
+    </div>
     <div class="tabs">
       <button id="tabLidas" class="active">✅ Já li</button>
       <button id="tabTbr">💭 Ainda vou ler!!</button>
@@ -81,6 +89,7 @@
       <label>Nota (0 a 5)<input name="nota" type="number" min="0" max="5" step="0.5"></label>
       <label>Data que li<input name="data" type="date"></label>
       <label class="full">Tags (pode colar direto do AO3)<textarea name="tags" rows="3" placeholder="Selecione as tags no AO3, copie e cole aqui"></textarea></label>
+      <label class="full">Sinopse<textarea name="sinopse" rows="4"></textarea></label>
       <label class="full">Comentário / anotações<textarea name="comentario" rows="2"></textarea></label>
       <button class="primary full" id="submitBtn" type="submit">Adicionar às lidas</button>
       <button class="full" id="cancelBtn" type="button" style="display:none">✖️ Cancelar edição</button>
@@ -129,7 +138,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch }
+import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 // Configuração do projeto amandiefics
@@ -157,6 +166,9 @@ let editandoId = null;
 let lendoId = null;
 let col = null;
 let unsub = null;
+let unsubPerfil = null;
+let perfil = {};
+const perfilId = new URLSearchParams(location.search).get('perfil');
 
 const $ = s => document.querySelector(s);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,7 +179,7 @@ const linkSeguro = l => /^https?:\/\//i.test(l);
 // Garante que dados antigos ou importados tenham o formato esperado
 function normalizar(f) {
   const n = { ...f };
-  for (const c of ['titulo','autor','link','fandom','ship','rating','palavras','onde','nota','data','comentario']) {
+  for (const c of ['titulo','autor','link','fandom','ship','rating','palavras','onde','nota','data','sinopse','comentario']) {
     n[c] = String(f[c] ?? '');
   }
   n.nota = n.nota.replace(',', '.');
@@ -186,8 +198,51 @@ $('#loginBtn').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).c
 });
 $('#logoutBtn').onclick = () => signOut(auth);
 
-onAuthStateChanged(auth, async user => {
+// Visitante: abre pelo link ?perfil=..., sem login e só para leitura
+async function verPerfil() {
+  document.body.classList.add('visitante');
+  $('#login').style.display = 'none';
+  const indisponivel = () => {
+    $('#app').style.display = 'none';
+    $('#login').style.display = 'block';
+    $('#login').innerHTML = '<p>Este perfil é privado ou não existe 🔒</p>';
+  };
+  try {
+    const dados = (await getDoc(doc(db, 'users', perfilId))).data();
+    if (!dados?.publico) return indisponivel();
+    $('#titulo').textContent = `📚 Fics de ${dados.nome}`;
+    $('#app').style.display = 'block';
+    onSnapshot(collection(db, 'users', perfilId, 'fics'), snap => {
+      fics = snap.docs.map(d => normalizar({ ...d.data(), id: d.id }));
+      render();
+    }, indisponivel);
+  } catch { indisponivel(); }
+}
+
+$('#compartilharBtn').onclick = async () => {
+  const uid = auth.currentUser.uid;
+  try {
+    if (!perfil.publico) {
+      const nome = prompt('Que nome aparece no seu perfil?', perfil.nome || '')?.trim();
+      if (!nome) return;
+      if (!confirm('Qualquer pessoa com o link vai ver suas fics, inclusive comentários e anotações. Continuar?')) return;
+      await setDoc(doc(db, 'users', uid), { publico: true, nome }, { merge: true });
+    }
+    const link = `${location.origin}${location.pathname}?perfil=${uid}`;
+    navigator.clipboard.writeText(link)
+      .then(() => alert('Link copiado ✨'))
+      .catch(() => prompt('Copie o link:', link));
+  } catch (err) { alert('Erro: ' + err.message); }
+};
+$('#privarBtn').onclick = () =>
+  setDoc(doc(db, 'users', auth.currentUser.uid), { publico: false }, { merge: true })
+    .catch(err => alert('Erro: ' + err.message));
+
+if (perfilId) verPerfil();
+else onAuthStateChanged(auth, async user => {
   if (unsub) { unsub(); unsub = null; }
+  if (unsubPerfil) { unsubPerfil(); unsubPerfil = null; }
+  perfil = {};
   $('#login').style.display = user ? 'none' : 'block';
   $('#app').style.display = user ? 'block' : 'none';
   $('#logoutBtn').style.display = user ? 'inline-block' : 'none';
@@ -202,6 +257,10 @@ onAuthStateChanged(auth, async user => {
     fics = snap.docs.map(d => normalizar({ ...d.data(), id: d.id }));
     render();
   }, err => alert('Erro ao carregar: ' + err.message));
+  unsubPerfil = onSnapshot(doc(db, 'users', user.uid), d => {
+    perfil = d.data() || {};
+    $('#privarBtn').style.display = perfil.publico ? 'inline-block' : 'none';
+  }, err => alert('Erro ao carregar o perfil: ' + err.message));
   trocarAba(aba);
   try { await migrarLocal(); }
   catch (err) { alert('Erro ao enviar as fics antigas: ' + err.message); }
@@ -244,7 +303,7 @@ function render() {
   const lista = fics.filter(f =>
     f.status === aba &&
     (!filtro || f.onde === filtro) &&
-    semAcento([f.titulo, f.autor, f.fandom, f.ship, f.comentario, ...f.tags].join(' ')).includes(q)
+    semAcento([f.titulo, f.autor, f.fandom, f.ship, f.sinopse, f.comentario, ...f.tags].join(' ')).includes(q)
   ).sort((a, b) => (ordem === 'data' ? 0 : Number(b[ordem]) - Number(a[ordem])) || recente(a, b));
 
   const lidas = fics.filter(f => f.status === 'lida');
@@ -272,6 +331,7 @@ function render() {
         ${f.data ? `<span class="badge">📅 ${esc(f.data.split('-').reverse().join('/'))}</span>` : ''}
       </div>
       <div>${f.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join('')}</div>
+      ${f.sinopse ? `<details><summary>📖 Sinopse</summary><p>${esc(f.sinopse)}</p></details>` : ''}
       ${f.comentario ? `<p>${esc(f.comentario)}</p>` : ''}
       <div class="actions">
         ${f.status === 'tbr'
@@ -300,7 +360,7 @@ const acoes = {
   editar(f) {
     editandoId = f.id;
     const form = $('#form');
-    for (const campo of ['titulo','autor','link','fandom','ship','rating','palavras','onde','nota','data','comentario']) {
+    for (const campo of ['titulo','autor','link','fandom','ship','rating','palavras','onde','nota','data','sinopse','comentario']) {
       form.elements[campo].value = f[campo];
     }
     form.elements.tags.value = f.tags.join(', ');
@@ -385,6 +445,7 @@ $('#tabTbr').onclick = () => trocarAba('tbr');
 $('#busca').oninput = render;
 $('#filtroOnde').onchange = render;
 $('#ordem').onchange = render;
+if (perfilId) trocarAba('lida');
 $('#darkBtn').onclick = () => {
   document.body.classList.toggle('dark');
   localStorage.setItem('dark', document.body.classList.contains('dark'));
